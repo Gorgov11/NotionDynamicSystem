@@ -1,0 +1,191 @@
+Prompt: Build a Notion-like Dynamic System (MVP → v1)
+
+Goal
+Create a multi-tenant, Notion-style workspace app with pages, blocks, databases, and views (table/kanban/calendar/gallery), realtime edits, roles/permissions, and fast keyboard UX. Ship an MVP in one repo that I can run on Replit.
+
+Tech constraints
+
+Frontend: Next.js 14 (App Router) + React + TypeScript, TailwindCSS + shadcn/ui, Radix.
+
+Editor: TipTap (block-based with slash menu), drag-drop for blocks and kanban cards.
+
+Backend: Next.js API routes + tRPC (or Next Server Actions) + Zod validation.
+
+DB/Auth/Realtime: Supabase (Postgres + Auth + RLS + Realtime). ORM: Prisma.
+
+Files: Supabase Storage.
+
+Realtime presence/cursors: Supabase Realtime channels.
+
+Testing: Vitest + Playwright (smoke tests).
+
+Lint/format: ESLint + Prettier.
+
+Deployment: Ready to run on Replit with a single npm run dev. Provide a .replit + replit.nix if needed.
+
+Core objects & schema (Prisma)
+
+User (id, email, name, avatar)
+
+Organization (id, name, plan)
+
+Membership (userId, orgId, role: OWNER|ADMIN|EDITOR|VIEWER)
+
+Workspace (id, orgId, name)
+
+Page (id, workspaceId, parentPageId?, title, icon, coverUrl, isDatabase, createdBy, updatedBy, position)
+
+Block (id, pageId, type, content JSON, position, createdBy, updatedBy) — types: paragraph, heading, to_do, bullet, code, quote, image, embed, divider
+
+Database (id, pageId)
+
+Property (id, databaseId, name, type ENUM: text, number, select, multi_select, status, date, person, checkbox, relation)
+
+Record (id, databaseId, values JSONB, position)
+
+View (id, databaseId, type ENUM: table|kanban|calendar|gallery, config JSONB, name, isDefault)
+
+Comment (id, pageId|recordId, body, createdBy)
+
+Invite (id, orgId, email, role, status)
+
+Notification (id, userId, type, payload JSONB, readAt)
+
+AuditLog (id, orgId, actorId, action, targetType, targetId, diff JSONB)
+
+Permissions & RLS
+
+Organizations own workspaces. Members inherit access.
+
+RLS policies so users can only read/write rows for orgs they belong to and by role.
+
+Page-level sharing flags: private|workspace|public (public → read-only share URL).
+
+Essential features (MVP)
+
+Auth & orgs: Email magic link; create/join organization; invite by email; role management.
+
+Sidebar nav: Workspaces, recent pages, quick search (⌘K).
+
+Pages: Create/rename/drag-nest pages; cover/icon; public share link.
+
+Blocks editor: TipTap with slash menu, keyboard shortcuts, drag to reorder, basic types above.
+
+Realtime: Live edits, presence avatars on a page, selection highlights, optimistic updates.
+
+Databases: Turn a page into a database; define properties; CRUD records.
+
+Views:
+
+Table with inline property editing, sort/filter, save view preset.
+
+Kanban grouped by status/select, drag between columns.
+
+Calendar bound to a date property.
+
+Gallery with cover field selection.
+
+Comments & notifications: Threaded comments with @mentions; bell menu with unread count.
+
+Search: Server-side full-text on Page titles, Records (basic).
+
+Onboarding seed: New org gets a “Getting Started” workspace with sample pages, a Tasks database (kanban), and a Notes page.
+
+API surface (tRPC or route handlers)
+
+org.*: create, list, invite, acceptInvite, setRole
+
+workspace.*: create, list, rename, delete
+
+page.*: create, get, tree, updateMeta, move, share, delete
+
+block.*: create, update, move, delete, bulkUpsert
+
+db.*: createFromPage, addProperty, updateProperty, deleteProperty
+
+record.*: create, update, move, delete, bulk
+
+view.*: create, updateConfig, setDefault, delete
+
+comment.*: create, list, delete
+
+search.query
+Wire all endpoints with Zod schemas and RLS-safe queries.
+
+UX details
+
+Global command palette (⌘K): create page/database, jump to anything.
+
+Slash menu (/) in editor with fuzzy search for blocks.
+
+Quick actions on databases: Add view, Save view (filters/sorts), Duplicate view.
+
+Keyboard: Enter/Shift-Enter, ⌘/Ctrl-B/I/U, Tab/Shift-Tab for lists, /todo, /h1, /code, drag handle on hover.
+
+Empty states with helpful copy; skeleton loaders; toast errors.
+
+Realtime & collaboration
+
+Use Supabase Realtime channels per pageId and per databaseId.
+
+Presence payload: userId, name, color, cursor position/range.
+
+Conflict strategy: last-write-wins for block content with patch ops; debounce + optimistic UI.
+
+Security & quality
+
+Implement Supabase RLS for every table and test with negative cases.
+
+Rate-limit write endpoints per user.
+
+Input validation with Zod everywhere.
+
+Audit log for create/update/delete of pages, properties, and records.
+
+Project setup tasks (have the agent do all of this automatically)
+
+Scaffold Next.js 14 TS project; install deps (next, react, @tanstack/react-query, tailwind, shadcn/ui, tiptap, prisma, @supabase/*, zod, trpc, drizzle-kit optional, radix-ui, lucide-react).
+
+Configure Tailwind + shadcn; add base theme and a clean dashboard layout.
+
+Set up Prisma schema from above; generate migrations; seed onboarding data.
+
+Supabase client + server helpers; env wiring; RLS SQL policies.
+
+Implement tRPC routers and hooks; React Query cache updates.
+
+Build UI pages: /auth, /app (sidebar + topbar), /app/[workspaceId]/[pageId], public /p/[slug].
+
+Implement TipTap editor with block types; slash menu; drag-drop.
+
+Database and views UI; kanban drag, calendar (React Big Calendar or FullCalendar).
+
+Realtime presence & updates; cursor avatars.
+
+Tests: basic unit + one Playwright flow (create org → create db → add record → drag kanban).
+
+Provide .replit, replit.nix, README.md with Run locally, Seed, Env vars, and Deploy instructions.
+
+Deliverables
+
+Complete repo, typed end-to-end.
+
+README.md with environment setup (Supabase URL/Anon/Public keys), commands, and RLS notes.
+
+A demo seed org (“NorAiO Demo”) with a Tasks database (kanban), Notes page, and Calendar view.
+
+Screens: Dashboard, Page editor, Database table, Kanban, Calendar, Public page.
+
+At least 5 Vitest tests + 1 Playwright smoke test.
+
+Acceptance criteria
+
+Fresh signup → org wizard → seeded workspace → edit a page with slash menu.
+
+Create database, add properties, create a kanban view, drag between columns, realtime updates visible from a second browser.
+
+Public share link renders read-only page.
+
+RLS proven: a user outside the org cannot read rows via API calls.
+
+Runs on Replit with a single command; no missing envs or build steps.
