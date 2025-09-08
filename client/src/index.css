@@ -188,7 +188,7 @@
 
 /* Drag and drop styles */
 .kanban-column.drag-over {
-  @apply bg-primary/10;
+  @apply bg-blue-50 dark:bg-blue-900;
 }
 
 .kanban-card.dragging {
