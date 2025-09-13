@@ -24,13 +24,21 @@ const getOidcConfig = memoize(
 
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
-  const pgStore = connectPg(session);
-  const sessionStore = new pgStore({
-    conString: process.env.DATABASE_URL,
-    createTableIfMissing: false,
-    ttl: sessionTtl,
-    tableName: "sessions",
-  });
+  
+  // Use memory store in development or if DATABASE_URL is missing
+  let sessionStore;
+  if (process.env.NODE_ENV === 'development' || !process.env.DATABASE_URL) {
+    sessionStore = undefined; // Use default MemoryStore
+  } else {
+    const pgStore = connectPg(session);
+    sessionStore = new pgStore({
+      conString: process.env.DATABASE_URL,
+      createTableIfMissing: true,
+      ttl: sessionTtl,
+      tableName: "sessions",
+    });
+  }
+  
   return session({
     secret: process.env.SESSION_SECRET!,
     store: sessionStore,
@@ -38,7 +46,8 @@ export function getSession() {
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
       maxAge: sessionTtl,
     },
   });
@@ -50,20 +59,36 @@ function updateUserSession(
 ) {
   user.claims = tokens.claims();
   user.access_token = tokens.access_token;
-  user.refresh_token = tokens.refresh_token;
-  user.expires_at = user.claims?.exp;
+  // Preserve existing refresh token if new one isn't provided
+  user.refresh_token = tokens.refresh_token ?? user.refresh_token;
+  // Use tokens.expires_at if available, fallback to claims exp
+  user.expires_at = ("expires_at" in tokens ? (tokens as any).expires_at : undefined) ?? user.claims?.exp;
 }
 
 async function upsertUser(
   claims: any,
 ) {
-  await storage.upsertUser({
+  const user = await storage.upsertUser({
     id: claims["sub"],
     email: claims["email"],
     firstName: claims["first_name"],
     lastName: claims["last_name"],
     profileImageUrl: claims["profile_image_url"],
   });
+
+  // Check if user has any organizations, if not create a default one
+  const userOrganizations = await storage.getUserOrganizations(user.id);
+  if (userOrganizations.length === 0) {
+    const firstName = claims["first_name"] || "User";
+    const defaultOrgName = `${firstName}'s Workspace`;
+    const defaultOrgSlug = `${firstName.toLowerCase()}-workspace-${Date.now()}`;
+    
+    await storage.createOrganization({
+      name: defaultOrgName,
+      slug: defaultOrgSlug,
+      userId: user.id,
+    });
+  }
 }
 
 export async function setupAuth(app: Express) {
@@ -149,7 +174,14 @@ export const isAuthenticated: RequestHandler = async (req, res, next) => {
     const config = await getOidcConfig();
     const tokenResponse = await client.refreshTokenGrant(config, refreshToken);
     updateUserSession(user, tokenResponse);
-    return next();
+    
+    // Persist the refreshed tokens to the session
+    req.login(user, (err) => {
+      if (err) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+      return next();
+    });
   } catch (error) {
     res.status(401).json({ message: "Unauthorized" });
     return;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Search, Plus, FileText, Database, Calendar, Users } from 'lucide-react';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
@@ -87,6 +87,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl p-0" data-testid="command-palette">
+        <DialogTitle className="sr-only">Command Palette</DialogTitle>
+        <DialogDescription className="sr-only">
+          Search for commands and create new pages or databases
+        </DialogDescription>
         <div className="flex items-center px-4 py-3 border-b border-border">
           <Search className="w-4 h-4 text-muted-foreground mr-3" />
           <Input
